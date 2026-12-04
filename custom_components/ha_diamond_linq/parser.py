@@ -25,6 +25,27 @@ FRAME_VV = bytes([0x76, 0x76])
 _SALT_LBS_PER_INCH = {16: 8.1, 18: 10.4, 24: 18.6, 30: 29.55}
 
 
+# Regeneration cycle positions (uu sub-record 1, byte 7) for a metered softener.
+REGEN_STEP_SERVICE = "Service"
+REGEN_STEP_BRINE_SOAK = "Brine Soak"
+REGEN_STEP_SHUTOFF = "Shutoff"
+REGEN_STEPS = {
+    0: REGEN_STEP_SERVICE,
+    1: "Backwash",
+    2: "Brine Draw",
+    3: "Rapid Rinse",
+    4: "Brine Fill",
+    9: REGEN_STEP_SHUTOFF,
+}
+REGEN_STEP_UNKNOWN = "Unknown"
+REGEN_STEP_OPTIONS = [
+    REGEN_STEP_SERVICE, "Backwash", "Brine Draw", "Rapid Rinse", "Brine Fill",
+    REGEN_STEP_BRINE_SOAK, REGEN_STEP_SHUTOFF, REGEN_STEP_UNKNOWN,
+]
+# A step time above this means the valve motor is moving between positions.
+_STEP_TIME_MOVING = 100
+
+
 def _battery_pct(raw_byte: int) -> int:
     """Battery % from the dashboard ADC byte.
 
@@ -79,6 +100,11 @@ class DiamondLinqData:
     brine_draw_min: Optional[int] = None
     rapid_rinse_min: Optional[int] = None
     brine_refill_min: Optional[int] = None
+
+    # Regeneration progress — uu sub-record 1
+    regenerating: Optional[bool] = None
+    regen_step: Optional[str] = None           # REGEN_STEP_OPTIONS
+    regen_step_remaining_min: Optional[float] = None  # None while the valve moves
 
     # Valve state bits from the dashboard frame (packet[18])
     display_on: Optional[bool] = None
@@ -191,6 +217,7 @@ class FrameParser:
         diameter. A regens byte of 0xFF means the brine tank is not set up.
         """
         try:
+            self._parse_regen_progress(raw)
             regens_remaining = raw[13]
             if regens_remaining == 0xFF:  # brine tank not configured
                 self.data.regens_remaining = None
@@ -223,6 +250,42 @@ class FrameParser:
             return True
         except IndexError:
             return False
+
+    def _parse_regen_progress(self, raw: bytes) -> None:
+        """Regeneration step and time left in it (uu sub-record 1).
+
+        byte 5 = time left in the current step (above 100 while the valve
+        motor moves between positions), byte 6 = non-zero when that time is in
+        seconds rather than minutes, byte 7 = cycle position, byte 8 = 1 while
+        a regeneration runs, byte 10 bit 3 = pre-fill brine soak, byte 11 =
+        soak minutes left.
+        """
+        step_time = raw[5]
+        in_seconds = raw[6] != 0
+        position = raw[7]
+        soaking = bool(raw[10] & 0x08) and raw[11] != 0
+        self.data.regenerating = raw[8] == 1 or soaking
+
+        if soaking:
+            self.data.regen_step = REGEN_STEP_BRINE_SOAK
+        else:
+            self.data.regen_step = REGEN_STEPS.get(position, REGEN_STEP_UNKNOWN)
+
+        if not self.data.regenerating:
+            self.data.regen_step_remaining_min = 0
+        elif soaking:
+            self.data.regen_step_remaining_min = raw[11]
+        elif step_time > _STEP_TIME_MOVING:
+            self.data.regen_step_remaining_min = None
+        elif in_seconds:
+            self.data.regen_step_remaining_min = round(step_time / 60, 1)
+        else:
+            self.data.regen_step_remaining_min = step_time
+        _LOGGER.debug(
+            "uu regen: active=%s step=%s (position %d) remaining=%s min",
+            self.data.regenerating, self.data.regen_step, position,
+            self.data.regen_step_remaining_min,
+        )
 
     # -- uu usage graph (Average Daily Use) ---------------------------------
 

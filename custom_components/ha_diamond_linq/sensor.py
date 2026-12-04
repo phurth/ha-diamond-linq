@@ -20,7 +20,7 @@ from homeassistant.helpers.update_coordinator import (
 )
 
 from .const import DOMAIN, build_device_info
-from .parser import DiamondLinqData
+from .parser import REGEN_STEP_OPTIONS, DiamondLinqData
 
 if TYPE_CHECKING:
     from . import SoftenerDataUpdateCoordinator
@@ -31,6 +31,8 @@ class SoftenerSensorEntityDescription(SensorEntityDescription):
     """Describes a Diamond Linq sensor entity."""
     
     value_fn: Callable[[DiamondLinqData], Any]
+    # Stay available (state "unknown") when the value is momentarily None.
+    available_without_value: bool = False
 
 
 SENSORS: tuple[SoftenerSensorEntityDescription, ...] = (
@@ -69,6 +71,23 @@ SENSORS: tuple[SoftenerSensorEntityDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,
         icon="mdi:water-plus",
         value_fn=lambda d: d.water_used_today_gal,
+    ),
+    SoftenerSensorEntityDescription(
+        key="regen_step",
+        name="Regeneration Step",
+        device_class=SensorDeviceClass.ENUM,
+        options=REGEN_STEP_OPTIONS,
+        icon="mdi:autorenew",
+        value_fn=lambda d: d.regen_step,
+    ),
+    SoftenerSensorEntityDescription(
+        key="regen_step_remaining_min",
+        name="Regeneration Step Remaining",
+        native_unit_of_measurement="min",
+        device_class=SensorDeviceClass.DURATION,
+        icon="mdi:timer-sand",
+        available_without_value=True,
+        value_fn=lambda d: d.regen_step_remaining_min,
     ),
     SoftenerSensorEntityDescription(
         key="days_until_regen",
@@ -278,7 +297,10 @@ class SoftenerSensor(CoordinatorEntity[DataUpdateCoordinator[DiamondLinqData]], 
         return (
             super().available
             and self.coordinator.data is not None
-            and self.native_value is not None
+            and (
+                self.entity_description.available_without_value
+                or self.native_value is not None
+            )
         )
 
 

@@ -137,9 +137,15 @@ drops the link and retries with a fresh session on the next poll.
 | Battery ADC | 6 | `volts = byte*0.088`; piecewise → 0–100 % (0 on AC units) |
 | Valve state | 18 | bit 3 = shutoff, bit 4 = bypass, bit 5 = display-off |
 
-### 4.3 `uu` sub-record 1 — Brine tank
+### 4.3 `uu` sub-record 1 — Regeneration progress and brine tank
 | Field | Offset | Decode |
 |-------|--------|--------|
+| Step time left | 5 | Minutes (or seconds, see byte 6) left in the current step; above 100 while the valve motor moves between positions |
+| Step time unit | 6 | `0` = minutes, otherwise seconds |
+| Cycle position | 7 | `0` Service, `1` Backwash, `2` Brine Draw, `3` Rapid Rinse, `4` Brine Fill, `9` Shutoff |
+| Regeneration active | 8 | `1` = a regeneration is running |
+| Pre-fill soak | 10, bit 3 | Set during a pre-fill brine soak (step shown as Brine Soak) |
+| Soak minutes left | 11 | Used instead of byte 5 while soaking |
 | Regenerations remaining | 13 | `0xFF` = brine tank not configured |
 | Tank diameter (in) | 15 | `16`/`18`/`24`/`30` |
 | Fill height (in) | 16 | — |
@@ -153,6 +159,9 @@ salt_total    = round(fill_height * lbs_per_inch)
 salt_remaining = round(refill_time * 1.5 * regens_remaining)   # lb
 salt_percent   = ceil(salt_remaining / salt_total * 100)
 ```
+
+During a regeneration the dashboard frame reports zero soft water remaining.
+Bytes 3–5 of the dashboard frame (4.2) are the valve's clock: hour, minute, AM/PM.
 
 ### 4.4 `uu` sub-record 2 — Usage graph
 A 62-day daily-usage history assembled from the sub-record-2 frame plus three

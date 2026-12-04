@@ -21,6 +21,8 @@ Live readings refresh over a held-open Bluetooth connection (default every ~3 s,
 | Average Daily Use | gal | Average of recent daily usage |
 | Water Hardness | gpg | Configured grains-per-gallon hardness |
 | Regeneration Time | — | Scheduled regen time of day (e.g. `2:00 AM`) |
+| Regeneration Step | — | `Service` normally; during a regeneration the current step (`Backwash`, `Brine Draw`, `Rapid Rinse`, `Brine Fill`, `Brine Soak`) |
+| Regeneration Step Remaining | min | Time left in the current step (`0` in service, unknown while the valve moves between steps) |
 | Days Until Regeneration | d | Days remaining before the next regeneration |
 | Reserve Capacity | % | Reserve capacity setting |
 | Resin Capacity | grains | Resin bed grain capacity (diagnostic) |
