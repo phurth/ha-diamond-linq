@@ -200,6 +200,23 @@ class SoftenerSaltLevelNumber(CoordinatorEntity, NumberEntity):
         return data.salt_remaining_lbs if data else None
 
     @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        data = self.coordinator.data
+        if not data or not data.salt_per_regen_lbs:
+            return None
+        per_regen = data.salt_per_regen_lbs
+        return {
+            "regenerations_left": data.regens_remaining,
+            "salt_per_regeneration_lb": per_regen,
+            "note": (
+                "Enter the pounds of salt in the tank. The softener stores this as whole "
+                f"regenerations of {per_regen:g} lb, so the value is rounded down "
+                f"(e.g. 100 lb is kept as {int(100 // per_regen)} regenerations = "
+                f"{round(int(100 // per_regen) * per_regen)} lb)."
+            ),
+        }
+
+    @property
     def native_max_value(self) -> float:
         data = self.coordinator.data
         return float(data.salt_total_lbs) if data and data.salt_total_lbs else 1000.0
