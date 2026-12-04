@@ -49,3 +49,11 @@ def test_command_frame() -> None:
     client.async_write_command = write  # type: ignore[method-assign]
     assert asyncio.run(client.async_set_brine_tank(18, 36, 18, 4))
     assert sent == [bytes.fromhex("75" * 13 + "5312041224" + "7575")]
+
+
+def test_firmware_gate() -> None:
+    from custom_components.ha_diamond_linq.number import _firmware_number
+
+    assert _firmware_number("C4.38") == 438
+    assert _firmware_number("C6.11") == 611
+    assert _firmware_number(None) is None

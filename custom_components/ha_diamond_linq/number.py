@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Optional
 
@@ -145,6 +146,16 @@ class SoftenerNumber(CoordinatorEntity, NumberEntity):
             _LOGGER.warning("Set '%s' failed", self.entity_description.key)
 
 
+def _firmware_number(version: Optional[str]) -> Optional[int]:
+    """"C4.38" -> 438."""
+    m = re.fullmatch(r"C(\d+)\.(\d{2})", version or "")
+    return int(m.group(1)) * 100 + int(m.group(2)) if m else None
+
+
+# Firmware 6.00 and later take the salt level in a different frame (not supported).
+_SALT_LEVEL_MAX_FIRMWARE = 599
+
+
 class SoftenerSaltLevelNumber(CoordinatorEntity, NumberEntity):
     """Salt in the brine tank, in pounds — set it after adding salt.
 
@@ -180,6 +191,7 @@ class SoftenerSaltLevelNumber(CoordinatorEntity, NumberEntity):
             and bool(data.salt_total_lbs)
             and data.brine_tank_code is not None
             and data.brine_fill_height_in is not None
+            and (_firmware_number(data.firmware_version) or 0) <= _SALT_LEVEL_MAX_FIRMWARE
         )
 
     @property
