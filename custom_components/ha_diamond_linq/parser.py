@@ -46,6 +46,24 @@ REGEN_STEP_OPTIONS = [
 _STEP_TIME_MOVING = 100
 
 
+def salt_level_settings(data: "DiamondLinqData", pounds: float) -> tuple[int, int] | None:
+    """(regenerations left, low-salt alert) for a salt level in pounds.
+
+    The valve stores the salt level as the number of regenerations the salt
+    lasts (pounds / salt used per regeneration, rounded down) and warns when
+    fewer than 20 % of a full tank's regenerations remain. None when the brine
+    tank isn't set up.
+    """
+    per_regen = data.salt_per_regen_lbs
+    total = data.salt_total_lbs
+    if not per_regen or not total:
+        return None
+    pounds = max(0.0, min(float(total), float(pounds)))
+    regens = min(100, int(pounds // per_regen))
+    alert = min(100, int(total / per_regen * 0.2))
+    return regens, alert
+
+
 def _battery_pct(raw_byte: int) -> int:
     """Battery % from the dashboard ADC byte.
 
@@ -88,6 +106,10 @@ class DiamondLinqData:
     salt_remaining_pct: Optional[int] = None
     regens_remaining: Optional[int] = None
     brine_tank_size: Optional[str] = None
+    # Raw brine-tank settings, needed to write the salt level back.
+    brine_tank_code: Optional[int] = None      # tank diameter in inches (16/18/24/30)
+    brine_fill_height_in: Optional[int] = None
+    salt_per_regen_lbs: Optional[float] = None  # refill minutes * 1.5 lb/min
 
     # Configuration — vv / AdvancedSettings (subtype 0)
     days_until_regen: Optional[int] = None
@@ -223,6 +245,7 @@ class FrameParser:
                 self.data.regens_remaining = None
                 self.data.salt_remaining_lbs = None
                 self.data.salt_remaining_pct = None
+                self.data.salt_per_regen_lbs = None
                 return True
 
             tank_width = raw[15]   # 16/18/24/30-inch tank enum
@@ -234,6 +257,9 @@ class FrameParser:
             remaining_lbs = refill_time * 1.5 * regens_remaining
 
             self.data.regens_remaining = regens_remaining
+            self.data.brine_tank_code = tank_width
+            self.data.brine_fill_height_in = fill_height
+            self.data.salt_per_regen_lbs = refill_time * 1.5 if refill_time else None
             self.data.brine_tank_size = (
                 f'{tank_width}"' if tank_width in _SALT_LBS_PER_INCH else None
             )

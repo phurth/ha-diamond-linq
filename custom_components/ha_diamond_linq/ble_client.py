@@ -551,6 +551,21 @@ class SoftenerBleClient:
         h = max(0, min(99, int(hardness)))
         return await self.async_write_command(bytes([0x75] * 13 + [0x48, h] + [0x75] * 5))
 
+    async def async_set_brine_tank(
+        self, tank_in: int, fill_height_in: int, regens_remaining: int, low_salt_alert: int
+    ) -> bool:
+        """Set the brine tank and salt level — Dashboard 'S'.
+
+        The salt level is sent as the number of regenerations left; tank
+        diameter and fill height must be sent too (unchanged values keep them).
+        """
+        regens = max(0, min(100, int(regens_remaining)))
+        alert = max(0, min(100, int(low_salt_alert)))
+        height = max(0, min(50, int(fill_height_in)))
+        return await self.async_write_command(
+            bytes([0x75] * 13 + [0x53, regens, alert, int(tank_in) & 0xFF, height] + [0x75] * 2)
+        )
+
     async def async_set_regen_time(self, hour: int, is_pm: bool) -> bool:
         """Set regeneration time (hour 1-12 + AM/PM) — Dashboard 't'."""
         h = max(1, min(12, int(hour)))

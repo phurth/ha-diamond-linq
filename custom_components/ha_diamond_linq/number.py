@@ -13,12 +13,13 @@ from homeassistant.components.number import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, build_device_info
 from .ble_client import SoftenerBleClient
-from .parser import DiamondLinqData
+from .parser import DiamondLinqData, salt_level_settings
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -108,9 +109,11 @@ async def async_setup_entry(
     data = hass.data[DOMAIN][entry.entry_id]
     coordinator = data["coordinator"]
     client = data["client"]
-    async_add_entities(
+    entities: list[NumberEntity] = [
         SoftenerNumber(coordinator, client, entry, description) for description in NUMBERS
-    )
+    ]
+    entities.append(SoftenerSaltLevelNumber(coordinator, client, entry))
+    async_add_entities(entities)
 
 
 class SoftenerNumber(CoordinatorEntity, NumberEntity):
@@ -140,3 +143,66 @@ class SoftenerNumber(CoordinatorEntity, NumberEntity):
             await self.coordinator.async_request_refresh()
         else:
             _LOGGER.warning("Set '%s' failed", self.entity_description.key)
+
+
+class SoftenerSaltLevelNumber(CoordinatorEntity, NumberEntity):
+    """Salt in the brine tank, in pounds — set it after adding salt.
+
+    The valve keeps the level as whole regenerations, so a value is rounded
+    down to a multiple of the salt used per regeneration (refill minutes x
+    1.5 lb), as the vendor app does.
+    """
+
+    _attr_has_entity_name = True
+    _attr_name = "Salt in Tank"
+    _attr_icon = "mdi:shaker-outline"
+    _attr_native_unit_of_measurement = "lb"
+    _attr_native_min_value = 0
+    _attr_native_step = 1
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, coordinator, client, entry) -> None:
+        super().__init__(coordinator)
+        self._client = client
+        self._attr_unique_id = f"{entry.entry_id}_set_salt_level"
+        self._attr_device_info = build_device_info(
+            entry.entry_id,
+            coordinator.data.firmware_version if coordinator.data else None,
+        )
+
+    @property
+    def available(self) -> bool:
+        data = self.coordinator.data
+        return (
+            super().available
+            and data is not None
+            and data.salt_per_regen_lbs is not None
+            and bool(data.salt_total_lbs)
+            and data.brine_tank_code is not None
+            and data.brine_fill_height_in is not None
+        )
+
+    @property
+    def native_value(self) -> Optional[float]:
+        data = self.coordinator.data
+        return data.salt_remaining_lbs if data else None
+
+    @property
+    def native_max_value(self) -> float:
+        data = self.coordinator.data
+        return float(data.salt_total_lbs) if data and data.salt_total_lbs else 1000.0
+
+    async def async_set_native_value(self, value: float) -> None:
+        data = self.coordinator.data
+        settings = salt_level_settings(data, value) if data else None
+        if settings is None or data.brine_tank_code is None or data.brine_fill_height_in is None:
+            raise HomeAssistantError("The brine tank isn't set up on the softener")
+        regens, alert = settings
+        _LOGGER.debug(
+            "Setting salt level %.0f lb -> %d regenerations (alert at %d)", value, regens, alert
+        )
+        if not await self._client.async_set_brine_tank(
+            data.brine_tank_code, data.brine_fill_height_in, regens, alert
+        ):
+            raise HomeAssistantError("Couldn't send the salt level to the softener")
+        await self.coordinator.async_request_refresh()

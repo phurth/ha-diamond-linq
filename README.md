@@ -49,6 +49,7 @@ Live readings refresh over a held-open Bluetooth connection (default every ~3 s,
 | Regen Day Interval | `number` | Force a regeneration every N days (0 = disabled) |
 | Resin Capacity | `number` | Set resin grain capacity (diagnostic) |
 | Regeneration Time | `select` | Set the daily regeneration time |
+| Salt in Tank | `number` | Pounds of salt in the brine tank; set it after adding salt. Stored by the valve in whole regenerations, so it rounds down to a multiple of the salt used per regeneration |
 | Display | `switch` | Turn the valve's front-panel display on/off |
 | Bypass | `switch` | Put the valve into/out of bypass (unsoftened water) |
 | Water Shutoff | `switch` | Shut off / restore water flow |

@@ -160,6 +160,10 @@ salt_remaining = round(refill_time * 1.5 * regens_remaining)   # lb
 salt_percent   = ceil(salt_remaining / salt_total * 100)
 ```
 
+Setting the salt level writes it back as regenerations: `regens = floor(pounds /
+(refill_time * 1.5))`, low-salt alert = `floor(salt_total / (refill_time * 1.5) * 0.2)`
+(the value the valve reports at byte 14), with the current tank diameter and fill height.
+
 During a regeneration the dashboard frame reports zero soft water remaining.
 Bytes 3–5 of the dashboard frame (4.2) are the valve's clock: hour, minute, AM/PM.
 
@@ -195,6 +199,7 @@ following. Written to RX, Write Without Response, on the authenticated session.
 | Regenerate next | `u` … `[13]='R' [14]='T'(0x54)` |
 | Set water hardness | `u` … `[13]='H'(0x48) [14]=hardness` |
 | Set regeneration time | `u` … `[13]='t'(0x74) [14]=hour(1–12) [15]=ampm(0/1)` |
+| Set brine tank / salt level | `u` … `[13]='S'(0x53) [14]=regenerations left [15]=low-salt alert (regenerations) [16]=tank diameter (16/18/24/30) [17]=fill height (in)` |
 | Sync clock | `u` … `[13]='T'(0x54) [14]=hour [15]=min [16]=ampm [17]=sec` |
 | Bypass on/off | `u` … `[13]='R' [14]='B'(0x42) [15]=state` |
 | Water shutoff on/off | `u` … `[13]='R' [14]='O'(0x4F) [15]=state` |
