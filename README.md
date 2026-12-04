@@ -49,11 +49,28 @@ Live readings refresh over a held-open Bluetooth connection (default every ~3 s,
 | Regen Day Interval | `number` | Force a regeneration every N days (0 = disabled) |
 | Resin Capacity | `number` | Set resin grain capacity (diagnostic) |
 | Regeneration Time | `select` | Set the daily regeneration time |
-| Salt in Tank | `number` | Pounds of salt in the brine tank; set it after adding salt (e.g. tank had 83 lb, you add two 50 lb bags → enter 183). The softener stores whole regenerations (salt per regeneration = brine refill minutes × 1.5 lb), so the value is rounded down and may read back a little lower than entered. The entity's attributes show the regenerations left and the pounds per regeneration |
+| Salt in Tank | `number` | Pounds of salt in the brine tank as the softener counts it. The softener stores whole regenerations (salt per regeneration = brine refill minutes × 1.5 lb), so a value is rounded down and may read back a little lower than entered. Attributes show the regenerations left and the pounds per regeneration |
 | Display | `switch` | Turn the valve's front-panel display on/off |
 | Bypass | `switch` | Put the valve into/out of bypass (unsoftened water) |
 | Water Shutoff | `switch` | Shut off / restore water flow |
 | Reset Total Gallons / Reset Regeneration Counter | `button` | Reset lifetime counters (diagnostic, disabled by default) |
+
+### Adding salt
+
+There's no way to weigh what's left in the brine tank, so after pouring salt in, tell the softener how much you added:
+**Developer tools → Actions → Diamond Linq Water Softener: Add salt**, target the **Salt in Tank** entity, enter the
+pounds (e.g. `100` for two 50 lb bags). It's added to the softener's current count, rounded down to whole
+regenerations and capped at a full tank. Use it from a dashboard button or script too:
+
+```yaml
+action: ha_diamond_linq.add_salt
+target:
+  entity_id: number.diamond_linq_water_softener_salt_in_tank
+data:
+  pounds: 100
+```
+
+To set the total instead (e.g. after emptying the tank), set **Salt in Tank** directly.
 
 ## Requirements
 

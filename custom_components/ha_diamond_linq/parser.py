@@ -64,6 +64,18 @@ def salt_level_settings(data: "DiamondLinqData", pounds: float) -> tuple[int, in
     return regens, alert
 
 
+def salt_added_settings(data: "DiamondLinqData", added_pounds: float) -> tuple[int, int] | None:
+    """(regenerations left, low-salt alert) after adding *added_pounds* of salt.
+
+    Adds to the softener's own count (regenerations x salt per regeneration,
+    unrounded, so repeated additions don't drift), capped at a full tank.
+    """
+    if data.regens_remaining is None or not data.salt_per_regen_lbs:
+        return None
+    current = data.regens_remaining * data.salt_per_regen_lbs
+    return salt_level_settings(data, current + max(0.0, float(added_pounds)))
+
+
 def _battery_pct(raw_byte: int) -> int:
     """Battery % from the dashboard ADC byte.
 

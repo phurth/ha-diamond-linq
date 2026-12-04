@@ -57,3 +57,15 @@ def test_firmware_gate() -> None:
     assert _firmware_number("C4.38") == 438
     assert _firmware_number("C6.11") == 611
     assert _firmware_number(None) is None
+
+
+def test_add_salt() -> None:
+    from custom_components.ha_diamond_linq.parser import salt_added_settings
+
+    data = _data()  # 5 regenerations = 82.5 lb
+    assert salt_added_settings(data, 100) == (11, 4)   # 182.5 lb -> 11 x 16.5 = 181.5 lb
+    assert salt_added_settings(data, 16.5) == (6, 4)   # exact, no drift from the shown 83
+    assert salt_added_settings(data, 1000) == (22, 4)  # capped at a full tank
+    raw = bytearray(LIVE)
+    raw[13] = 0xFF
+    assert salt_added_settings(_data(bytes(raw)), 50) is None

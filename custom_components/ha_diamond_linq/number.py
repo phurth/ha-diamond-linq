@@ -6,6 +6,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Optional
 
+import voluptuous as vol
+
 from homeassistant.components.number import (
     NumberEntity,
     NumberEntityDescription,
@@ -15,12 +17,13 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, build_device_info
 from .ble_client import SoftenerBleClient
-from .parser import DiamondLinqData, salt_level_settings
+from .parser import DiamondLinqData, salt_added_settings, salt_level_settings
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -116,6 +119,15 @@ async def async_setup_entry(
     entities.append(SoftenerSaltLevelNumber(coordinator, client, entry))
     async_add_entities(entities)
 
+    entity_platform.async_get_current_platform().async_register_entity_service(
+        SERVICE_ADD_SALT,
+        {vol.Required("pounds"): vol.All(vol.Coerce(float), vol.Range(min=1, max=1000))},
+        "async_add_salt",
+    )
+
+
+SERVICE_ADD_SALT = "add_salt"
+
 
 class SoftenerNumber(CoordinatorEntity, NumberEntity):
     """A Diamond Linq configuration setpoint."""
@@ -144,6 +156,9 @@ class SoftenerNumber(CoordinatorEntity, NumberEntity):
             await self.coordinator.async_request_refresh()
         else:
             _LOGGER.warning("Set '%s' failed", self.entity_description.key)
+
+    async def async_add_salt(self, pounds: float) -> None:
+        raise HomeAssistantError(f"Add salt works on the Salt in Tank entity, not {self.entity_id}")
 
 
 def _firmware_number(version: Optional[str]) -> Optional[int]:
@@ -209,7 +224,8 @@ class SoftenerSaltLevelNumber(CoordinatorEntity, NumberEntity):
             "regenerations_left": data.regens_remaining,
             "salt_per_regeneration_lb": per_regen,
             "note": (
-                "Enter the pounds of salt in the tank. The softener stores this as whole "
+                "Enter the pounds of salt in the tank, or use the Add salt action with the "
+                "pounds you poured in. The softener stores this as whole "
                 f"regenerations of {per_regen:g} lb, so the value is rounded down "
                 f"(e.g. 100 lb is kept as {int(100 // per_regen)} regenerations = "
                 f"{round(int(100 // per_regen) * per_regen)} lb)."
@@ -222,14 +238,21 @@ class SoftenerSaltLevelNumber(CoordinatorEntity, NumberEntity):
         return float(data.salt_total_lbs) if data and data.salt_total_lbs else 1000.0
 
     async def async_set_native_value(self, value: float) -> None:
+        """Set the salt in the tank (pounds)."""
         data = self.coordinator.data
-        settings = salt_level_settings(data, value) if data else None
-        if settings is None or data.brine_tank_code is None or data.brine_fill_height_in is None:
+        await self._async_write(salt_level_settings(data, value) if data else None, f"set {value:.0f} lb")
+
+    async def async_add_salt(self, pounds: float) -> None:
+        """Add *pounds* to the softener's current salt count."""
+        data = self.coordinator.data
+        await self._async_write(salt_added_settings(data, pounds) if data else None, f"add {pounds:.0f} lb")
+
+    async def _async_write(self, settings: tuple[int, int] | None, what: str) -> None:
+        data = self.coordinator.data
+        if not self.available or settings is None:
             raise HomeAssistantError("The brine tank isn't set up on the softener")
         regens, alert = settings
-        _LOGGER.debug(
-            "Setting salt level %.0f lb -> %d regenerations (alert at %d)", value, regens, alert
-        )
+        _LOGGER.debug("Salt level (%s) -> %d regenerations (alert at %d)", what, regens, alert)
         if not await self._client.async_set_brine_tank(
             data.brine_tank_code, data.brine_fill_height_in, regens, alert
         ):

@@ -49,5 +49,17 @@
         }
       }
     }
+  },
+  "services": {
+    "add_salt": {
+      "name": "Add salt",
+      "description": "Add the salt you just poured into the brine tank to the softener's salt count. Target the Salt in Tank entity. The softener keeps the count in whole regenerations, so the result is rounded down to a multiple of the salt used per regeneration, and it can't exceed a full tank.",
+      "fields": {
+        "pounds": {
+          "name": "Pounds added",
+          "description": "Weight of salt added, e.g. 100 for two 50 lb bags."
+        }
+      }
+    }
   }
 }

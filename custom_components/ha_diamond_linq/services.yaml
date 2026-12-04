@@ -1,0 +1,16 @@
+add_salt:
+  target:
+    entity:
+      integration: ha_diamond_linq
+      domain: number
+  fields:
+    pounds:
+      required: true
+      example: 100
+      selector:
+        number:
+          min: 1
+          max: 1000
+          step: 1
+          unit_of_measurement: lb
+          mode: box
